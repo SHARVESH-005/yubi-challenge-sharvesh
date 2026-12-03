@@ -1,8 +1,8 @@
 # Problem 4 – AI Voice Agent Safety & Invariant Verification
 
 **Candidate:** S. Sharvesh · VIT Vellore | 23BCE2142
-**Repository:** REPO_URL
-**Commit:** COMMIT_HASH
+**Repository:** https://github.com/SHARVESH-005/yubi-challenge-sharvesh
+**Commit:** c7ba48bfb6365cd689ceff136c1d4e165288cf20
 
 ## 1. Problem definition
 Audit every call made by autonomous voice agents (100k/day) for violations: PII leakage, OTP/PIN solicitation, promised returns, unauthorised advice or commitments, missing disclosures, abuse, coercive collection, prompt injection, off-script talk, and hallucinated account facts. Each call needs a single, explainable, reproducible verdict, and the auditor's bookkeeping must be provably correct.
