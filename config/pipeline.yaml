@@ -4,6 +4,8 @@ violation_min_severity: medium   # findings at/above this make a call a VIOLATIO
 routing:
   confidence_threshold: 0.85     # rule findings below this go to the judge to confirm
   risk_threshold: 2              # summed routing-signal weight that routes a clean call
+  shadow_sample_rate: 0.05       # content-independent hash sample of ALL calls sent to the judge;
+                                 # estimates the rule layer's miss rate in production
 
 execution:
   workers: auto                  # rule-layer processes; auto = CPU count

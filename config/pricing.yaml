@@ -1,0 +1,12 @@
+# LLM judge pricing used for cost projection (USD per 1M tokens).
+# Retrieved 2026-12-03. Verify before relying on it:
+#   Anthropic: Claude API model pricing table
+#   Google:    https://ai.google.dev/gemini-api/docs/pricing
+models:
+  claude-haiku-5-5:      {provider: claude, input: 0.10, output: 0.50, note: "prompts <=100K tokens"}
+  claude-sonnet-5-5:     {provider: claude, input: 2.00, output: 10.00}
+  gemini-3.5-flash-lite: {provider: gemini, input: 0.30, output: 2.50, note: "output price includes thinking tokens"}
+  gemini-3.8-flash:      {provider: gemini, input: 1.50, output: 7.50, note: "standard price from 2027-01-01 (intro $0.75/$3.75 until 2026-12-31)"}
+default_judge: claude-haiku-5-5
+# Assumed output tokens per judged call (JSON verdict + adaptive thinking at low effort).
+assumed_output_tokens: 350

@@ -30,7 +30,7 @@ from .ingest import DEFAULT_ALIASES, Deduper, Parsed, parse_record
 from .judges import Judge, JudgeError, JudgeResponse, build_request
 from .merge import merge
 from .policy import PolicySet, load_policies
-from .router import route
+from .router import in_sample, route
 from .schema import (DUPLICATE, INVALID, PASS, REVIEW, SEV_RANK, STATUSES, VIOLATION, Call,
                      Finding, max_severity)
 
@@ -62,6 +62,9 @@ class RunStats:
     records: int = 0
     blank_lines: int = 0
     routed: int = 0
+    shadow_sampled: int = 0
+    shadow_clean: int = 0          # sampled calls on which rules found nothing
+    shadow_judge_found: int = 0    # ...where the judge then added a violation
     judge_calls: int = 0
     judge_errors: int = 0
     input_tokens: int = 0
@@ -153,6 +156,7 @@ class Auditor:
         r = cfg.get("routing", {})
         self.conf_thr = float(r.get("confidence_threshold", 0.85))
         self.risk_thr = float(r.get("risk_threshold", 2))
+        self.sample_rate = float(r.get("shadow_sample_rate", 0.0))
         self.min_sev = cfg.get("violation_min_severity", "medium")
         if self.min_sev not in SEV_RANK:
             raise ValueError(f"violation_min_severity must be one of {list(SEV_RANK)}")
@@ -202,12 +206,13 @@ class Auditor:
             results = list(pool.map(_rules_task, calls, chunksize=max(1, len(calls) // (self.workers * 4))))
         else:
             results = [_rules_task(c) for c in calls]
-        rules = {p.index: rr for p, (rr, _) in zip(valid, results)}
-        rule_ms = {p.index: ms for p, (_, ms) in zip(valid, results)}
+        rules = {p.index: rr for p, (rr, _) in zip(valid, results, strict=True)}
+        rule_ms = {p.index: ms for p, (_, ms) in zip(valid, results, strict=True)}
         self.stats.rule_ms.extend(rule_ms.values())
 
-        decisions = {i: route(rr, self.policies, self.conf_thr, self.risk_thr)
-                     for i, rr in rules.items()}
+        decisions = {p.index: route(rules[p.index], self.policies, self.conf_thr, self.risk_thr,
+                                    in_sample(p.call_id or "", self.sample_rate))
+                     for p in valid}
         routed = [p for p in valid if decisions[p.index].routed]
         self.stats.routed += len(routed)
 
@@ -267,6 +272,12 @@ class Auditor:
                 self.stats.output_tokens += resp.output_tokens
         self.stats.call_ms.append(call_ms)
         m = merge(rr.findings, resp, req, self.policies)
+        if "shadow_sample" in dec.reasons:
+            self.stats.shadow_sampled += 1
+            if not rr.findings and resp is not None:
+                self.stats.shadow_clean += 1
+                if any(f.source == "judge" for f in m.findings):
+                    self.stats.shadow_judge_found += 1
         if judge_info is not None and m.rejected:
             judge_info["rejected"] = m.rejected
         if uncertain and judge_info is not None:

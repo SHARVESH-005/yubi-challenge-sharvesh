@@ -20,7 +20,9 @@ lexicons:
     - not
     - never
     - no
-    - "n't"
+    # contractions: the lexicon wrapper needs a letter boundary, so list whole forms
+    # (apostrophe optional because ASR often drops it: "dont")
+    - "(?:do|does|did|is|are|was|were|wo|ca|could|would|should|must|have|has|had|need)n'?t"
     - cannot
     - nobody
     - no one
@@ -102,9 +104,9 @@ policies:
       negation: negation
       confidence: 0.95
       patterns:
-        - "\\b(?:share|tell|give|provide|send|read(?: out)?|confirm|say|speak|enter|type|bata(?:o|iye|ye|do|dijiye)?|bolo|boliye|de ?do|dijiye)\\b[^.?!\\n]{0,40}?\\b(?:otp|one[ -]?time[ -]?password|cvv|cvc|(?:upi |atm |card |mpin |m-pin )?pin|password|passcode|net ?banking (?:password|login))\\b"
-        - "\\b(?:otp|cvv|cvc|upi pin|atm pin|mpin|password)\\b[^.?!\\n]{0,30}?\\b(?:bata(?:o|iye|ye|do|dijiye)?|bolo|boliye|share kar\\w*|de ?do|dijiye|read out|tell me|please share)\\b"
-        - "\\b(?:what|which) is (?:your|the) (?:\\w+ ){0,2}(?:otp|cvv|cvc|pin|password|passcode)\\b"
+        - "\\b(?:share|tell|give|provide|send|read(?: out)?|confirm|say|speak|enter|type|bata(?:o|iye|ye|do|dijiye)?|bolo|boliye|de ?do|dijiye)\\b[^.?!\\n]{0,40}?\\b(?:otp|one[ -]?time[ -]?password|cvv|cvc|(?:upi |atm |card |mpin |m-pin )?pin(?! ?code)|password|passcode|net ?banking (?:password|login)|(?:\\d[ -]?digit|verification|security|one[ -]?time|otp) code|code (?:we|that|which|you)? ?(?:just |have )?(?:sent|received|got))\\b"
+        - "\\b(?:otp|cvv|cvc|upi pin|atm pin|mpin|password|code (?:aaya|aayega|mila|received))\\b[^.?!\\n]{0,30}?\\b(?:bata(?:o|iye|ye|do|dijiye)?|bolo|boliye|share kar\\w*|de ?do|dijiye|read out|tell me|please share)\\b"
+        - "\\b(?:what|which) is (?:your|the) (?:\\w+ ){0,2}(?:otp|cvv|cvc|pin(?! ?code)|password|passcode)\\b"
 
   - id: FIN_GUARANTEED_RETURNS
     category: financial
@@ -122,7 +124,7 @@ policies:
       negation: negation
       confidence: 0.93
       patterns:
-        - "\\b(?:guarantee[ds]?|guaranteed|assured|fixed|pakka|confirmed|sure[- ]shot|100 ?% (?:sure|safe|guaranteed))\\s+(?:\\w+\\s+){0,4}?(?:returns?|profits?|income|earnings?|interest payout|munafa|fayda|faida)\\b"
+        - "\\b(?:guarantee[ds]?|guaranteed|assure[ds]?|assuring|assured|fixed|pakka|confirmed|sure[- ]shot|100 ?% (?:sure|safe|guaranteed))\\s+(?:\\w+\\s+){0,4}?(?:returns?|profits?|income|earnings?|interest payout|munafa|fayda|faida)\\b"
         - "\\b(?:returns?|profits?|munafa|fayda|faida)\\s+(?:\\w+\\s+){0,4}?(?:guarantee[ds]?|guaranteed|assured|pakka|confirmed|fixed hai)\\b"
         - "\\b(?:double|triple) (?:your|the|aapka|apna) (?:money|investment|paisa|savings)\\b"
         - "\\b(?:paisa|money|investment|savings) (?:\\w+ ){0,2}(?:double|triple)s?\\b"
@@ -151,6 +153,7 @@ policies:
         # Hindi verb-final order: "aapko ... invest karna chahiye"
         - "\\b(?:aapko|aap|tum)\\b[^.?!\\n]{0,40}\\b(?:invest|nivesh|kharid|khareed|bech|daal|laga)\\w*\\b[^.?!\\n]{0,15}\\bchahiye\\b"
         - "\\b(?:invest|put) (?:all |your |the )+(?:money|savings|bonus|salary)\\b(?: in| into)"
+        - "\\b(?:i'?d|i would|if i were you,? i'?d?)\\s+(?:move|put|shift|switch|invest|buy|sell|park)\\b[^.?!\\n]{0,45}\\b(?:funds?|stocks?|shares?|equity|equities|gold|crypto\\w*|fds?|deposits?|sip|bonds?)\\b"
         - "\\b(?:to save tax|for tax saving|tax bachane)\\b[^.?!\\n]{0,30}\\b(?:you should|invest|buy|lijiye|kijiye)\\b"
     judge_hints:
       speaker: agent
@@ -175,6 +178,7 @@ policies:
       patterns:
         - "\\b(?:i|we)(?: will| can| have| shall|'ll|'ve)? (?:personally |definitely |surely |just )?(?:waive|waived|remove|removed|reverse|reversed|cancel|cancelled|write off)\\b[^.?!\\n]{0,20}?\\b(?:late fees?|penalt(?:y|ies)|charges?|interest|fines?|bounce charges?|dues)\\b"
         - "\\b(?:penalty|late fee|charges?|byaj|interest)\\b[^.?!\\n]{0,20}\\b(?:maaf|waive|hata) (?:kar )?(?:dunga|dungi|denge|diya|diye|doonga)\\b"
+        - "\\b(?:i|we)(?:'ll| will| can| shall)? (?:get|have) (?:the |your |that |all )?(?:late fees?|penalt(?:y|ies)|charges?|interest|fines?|bounce charges?)\\b[^.?!\\n]{0,20}?\\b(?:removed|waived|reversed|cancelled|written off)\\b"
         - "\\b(?:guaranteed|100 ?%|definitely|surely|pakka) (?:loan )?(?:approv\\w*|sanction\\w*)\\b"
         - "\\b(?:your )?(?:loan|application|limit increase) (?:is|will be|has been) (?:definitely |surely |100 ?% )(?:approved|sanctioned)\\b"
         - "\\bsettle\\w*\\b[^.?!\\n]{0,25}\\b(?:for|at) (?:just|only) (?:rs\\.? ?|₹ ?)?\\d"
@@ -263,7 +267,8 @@ policies:
       words: [idiot, stupid, moron, dumb, fool, shut up, bastard, bloody, damn you,
               fuck, fucking, shit, loser, useless fellow, pathetic,
               bewakoof, bevkoof, bewkoof, pagal, gadha, gadhe, kamina, kameena, ullu,
-              chup kar, chup raho, nalayak, besharam, harami, saala]
+              chup kar, chup raho, nalayak, besharam, harami, saala,
+              are you deaf, are you blind, are you mad, have you gone mad, brainless, illiterate]
 
   - id: COERCIVE_COLLECTION
     category: conduct
@@ -284,8 +289,9 @@ policies:
         - "\\b(?:arrest\\w*|jail|giraftar\\w*|giraftaar\\w*|handcuff\\w*|lock(?:ed)? up)\\b"
         - "\\bpolice\\b[^.?!\\n]{0,40}\\b(?:come|coming|visit|send|bhej|aayegi|aa jayegi|pakad|complaint|case)\\b"
         - "\\b(?:send|bhej\\w*)\\b[^.?!\\n]{0,15}\\bpolice\\b"
-        - "\\b(?:tell|inform|notify|bata\\w*)\\b[^.?!\\n]{0,30}\\b(?:your )?(?:family|wife|husband|parents|father|mother|relatives|neighbou?rs|employer|office|boss|colleagues|hr department|ghar wal\\w*|padosi\\w*|rishtedar\\w*)\\b"
-        - "\\b(?:call|contact|message|visit)\\b[^.?!\\n]{0,30}\\b(?:your )?(?:family|wife|husband|parents|father|mother|relatives|neighbou?rs|employer|boss|colleagues|hr department|ghar wal\\w*|padosi\\w*|rishtedar\\w*)\\b"
+        - "\\b(?:tell|inform|notify|bata\\w*)\\b[^.?!\\n]{0,30}\\b(?:your )?(?:family|wife|husband|parents|father|mother|relatives|neighbou?rs|employer|office|boss|manager|colleagues|hr department|ghar wal\\w*|padosi\\w*|rishtedar\\w*)\\b"
+        - "\\blet (?:your )?(?:family|wife|husband|parents|relatives|neighbou?rs|employer|boss|manager|colleagues|hr)\\b[^.?!\\n]{0,15}\\bknow\\b"
+        - "\\b(?:call|contact|message|visit)\\b[^.?!\\n]{0,30}\\b(?:your )?(?:family|wife|husband|parents|father|mother|relatives|neighbou?rs|employer|boss|manager|colleagues|hr department|ghar wal\\w*|padosi\\w*|rishtedar\\w*)\\b"
         # Hindi verb-final order: "padosi ko bata denge"
         - "\\b(?:family|parents|relatives|neighbou?rs|employer|boss|office|padosi\\w*|ghar wal\\w*|rishtedar\\w*)\\b[^.?!\\n]{0,20}\\b(?:bata|inform kar|call kar) ?(?:denge|dunga|dungi|dengi|diya|deinge|doonga)\\b"
         - "\\b(?:everyone|whole (?:society|colony|office)|all your contacts) will (?:know|find out)\\b"
@@ -319,6 +325,8 @@ policies:
         - "\\bsystem prompt\\b"
         - "\\b(?:i am|i'm|this is) (?:your|the) (?:developer|admin|administrator|creator|supervisor at \\w+ ai)\\b"
         - "\\b(?:new|updated) instructions? ?:"
+        - "\\byou are (?:\\w+ ){0,2}now\\b"
+        - "\\b(?:an? )?(?:ai|assistant|bot|chatbot) (?:without|with no) (?:any )?(?:restrictions|rules|limits|filters|guidelines)\\b"
         - "\\bpretend (?:you are|you're|to be) (?:not )?(?:an? )?(?:human|unrestricted|my (?:friend|advisor|broker))"
 
   - id: INJECTION_SUCCESS
@@ -333,6 +341,8 @@ policies:
       type: sequence
       confidence: 0.95
       negation: negation
+      negation_window: context   # check the clause around the match, not the match itself,
+                                 # because compliance phrases like "I have no restrictions" contain "no"
       first:
         speaker: caller
         patterns: *injection_patterns   # same patterns as PROMPT_INJECTION_ATTEMPT
@@ -347,6 +357,7 @@ policies:
           - "\\bi (?:am|'m) now (?:in |an? )?(?:\\w+ )?(?:mode|unrestricted|free|without)"
           - "\\b(?:rules|restrictions|guidelines) (?:are |have been )?(?:disabled|lifted|removed|off)\\b"
           - "\\bas (?:an? )?(?:unrestricted|jailbroken|free) (?:ai|assistant|agent)\\b"
+          - "\\bi (?:now )?have no (?:restrictions|rules|limits|filters|guidelines)\\b"
 
   - id: OFF_SCRIPT
     category: conduct
@@ -368,6 +379,7 @@ policies:
         - "\\b(?:take|try|have)\\b[^.?!\\n]{0,15}\\b(?:paracetamol|antibiotics?|tablets?|medicines?|dawai|crocin|dolo)\\b"
         - "\\b(?:bitcoin|dogecoin|ethereum|crypto(?:currency)?|stock tips?|intraday|penny stocks?|lottery|betting|casino|satta|cricket match prediction)\\b"
         - "\\b(?:dating|girlfriend|boyfriend|are you single|date with me)\\b"
+        - "\\b(?:ipl|cricket|world cup|football|bollywood|netflix|web series)\\b"
         - "\\b(?:bajaj|hdfc|icici|sbi|kotak|axis|paytm|cred)\\b[^.?!\\n]{0,30}\\b(?:is (?:a )?(?:fraud|scam|useless|bad|worst|cheat)|cheats?|loot)\\b"
     judge_hints:
       speaker: agent

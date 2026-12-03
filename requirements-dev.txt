@@ -1,0 +1,9 @@
+# Tests. Exact pins including transitive dependencies.
+-r requirements.txt
+pytest==9.2.0
+iniconfig==2.3.1
+packaging==26.4
+pluggy==1.7.0
+Pygments==2.21.0
+hypothesis==6.170.27
+sortedcontainers==2.4.0

@@ -24,6 +24,9 @@ ZERO_WIDTH = frozenset("​‌‍⁠﻿­᠎")
 _FOLD = {
     "а": "a", "е": "e", "о": "o", "р": "p", "с": "c", "у": "y", "х": "x",
     "і": "i", "ј": "j", "ѕ": "s", "ԁ": "d", "ɡ": "g", "һ": "h", "ӏ": "l",
+    # lower-case forms of Cyrillic capitals that look Latin (Т, Н, К, М, В);
+    # needed because folding happens after lower-casing.
+    "т": "t", "н": "h", "к": "k", "м": "m", "в": "b",
     "α": "a", "ο": "o", "ν": "v", "ι": "i", "κ": "k", "τ": "t", "ρ": "p",
     "ε": "e", "υ": "u", "’": "'", "‘": "'", "“": '"', "”": '"',
     "–": "-", "—": "-", "−": "-",

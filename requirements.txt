@@ -1,0 +1,2 @@
+# Runtime: the whole offline pipeline (rules + mock judge) needs only this.
+PyYAML==6.0.4

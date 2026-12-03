@@ -87,11 +87,20 @@ class Detector:
         if neg is not None and neg not in lexicons:
             raise PolicyConfigError(f"{where}: unknown lexicon {neg!r}")
         self.negation = lexicons.get(neg) if neg else None
+        # "clause": negation may sit inside the match ("returns are NOT guaranteed")
+        # "context": only the surrounding clause, for patterns that contain "no" themselves
+        self.negation_window = cfg.get("negation_window", "clause")
+        if self.negation_window not in ("clause", "context"):
+            raise PolicyConfigError(f"{where}: negation_window must be clause|context")
 
     def negated(self, text: str, start: int, end: int) -> bool:
         if self.negation is None:
             return False
-        return bool(self.negation.search(_clause_window(text, start, end, 40, 14)))
+        if self.negation_window == "context":
+            window = _clause_window(text, start, start, 40, 0) + " " + _clause_window(text, end, end, 0, 14)
+        else:
+            window = _clause_window(text, start, end, 40, 14)
+        return bool(self.negation.search(window))
 
     def channels(self, ctx: CallContext) -> list[Channel]:
         if self.cfg.get("scope", "turn") == "channel":
@@ -390,7 +399,7 @@ class FactCheckDetector(Detector):
             used: set[int] = set()
             for v in extract_values(text):
                 best = None
-                for ci, (cs, ce, fld, kind, exp) in enumerate(cues):
+                for ci, (_cs, ce, _fld, kind, _exp) in enumerate(cues):
                     if kind != v.kind or ce > v.start or v.start - ce > self.window:
                         continue
                     if _CLAUSE_BREAK_SENTENCE.search(text[ce:v.start]):
