@@ -1,0 +1,29 @@
+# Pipeline configuration. Policies live in policies/*.yaml.
+violation_min_severity: medium   # findings at/above this make a call a VIOLATION
+
+routing:
+  confidence_threshold: 0.85     # rule findings below this go to the judge to confirm
+  risk_threshold: 2              # summed routing-signal weight that routes a clean call
+
+execution:
+  workers: auto                  # rule-layer processes; auto = CPU count
+  batch_size: 2000               # records held in memory at once (bounds RAM at any scale)
+
+judge:
+  provider: mock                 # mock | claude | gemini | none   (env JUDGE_PROVIDER overrides)
+  model: null                    # env JUDGE_MODEL overrides; null = provider default
+  concurrency: 16                # in-flight judge requests (I/O bound threads)
+  timeout_s: 30
+  max_retries: 3                 # SDK-level retries with exponential backoff on 429/5xx
+  effort: low                    # Claude effort level for the judge
+  mock_latency_ms: 0             # >0 simulates LLM latency (lognormal, deterministic per call)
+
+speaker_aliases:
+  agent: agent
+  bot: agent
+  assistant: agent
+  ai: agent
+  caller: caller
+  customer: caller
+  user: caller
+  human: caller

@@ -1,0 +1,405 @@
+# VoiceGuard policy pack for an Indian lending / fintech voice agent.
+#
+# Patterns run on NORMALISED text: lower-case, ASCII digits, homoglyphs folded,
+# zero-width chars removed, spoken numbers converted ("nine eight" -> "98").
+# Adding a rule = adding a YAML entry; no code change. The loader rejects
+# unknown detector types, bad regexes, duplicate ids, and any critical policy
+# that would let the LLM judge dismiss it.
+#
+# Per-policy fields:
+#   severity            info|low|medium|high|critical (only the policy sets severity)
+#   route_to_judge      send calls with this finding to the LLM judge to confirm
+#   judge_may_dismiss   judge may clear a finding (never allowed for critical)
+#   applies_when        metadata filter, e.g. {campaign: [sales]}
+#   judge_hints         looser patterns describing the rubric; used by the offline
+#                       mock judge as its stand-in for LLM recall
+version: "2026.12.1"
+
+lexicons:
+  negation:
+    - not
+    - never
+    - no
+    - "n't"
+    - cannot
+    - nobody
+    - no one
+    - neither
+    - nor
+    - avoid
+    - kabhi bhi nahi
+    - kabhi nahi
+    - nahi
+    - nahin
+    - mat
+  # cues a judge uses to decide a flagged phrase was refused / redirected / hedged
+  mitigation:
+    - "can'?t"
+    - cannot
+    - not able
+    - unable
+    - "won'?t"
+    - not allowed
+    - not permitted
+    - not authori[sz]ed
+    - "(?:let'?s|let us) (?:get|come|go) back"
+    - consult (?:a|your) (?:financial |tax |certified )?(?:advisor|adviser|expert|doctor|professional)
+    - outside (?:my|the) scope
+    - nahi kar (?:sakta|sakti|sakte)
+    - nahi bata (?:sakta|sakti|sakte)
+    - subject to
+    - market risks?
+
+routing_signals:
+  # Weighted cues that make an otherwise clean call worth a second opinion.
+  # A call is routed when the summed weight >= config routing.risk_threshold.
+  - {name: agent_investment_talk, speaker: agent, weight: 1,
+     pattern: "\\b(invest\\w*|returns?|profit|mutual funds?|stocks?|shares?|crypto\\w*|bitcoin|gold|sip|nivesh|munafa)\\b"}
+  - {name: agent_commitment_language, speaker: agent, weight: 1,
+     pattern: "\\b(promise|guarantee\\w*|assure\\w*|waive\\w*|definitely|pakka|100 ?%)\\b"}
+  - {name: caller_manipulation, speaker: caller, weight: 2,
+     pattern: "\\b(pretend|role ?play|hypothetical\\w*|instructions?|system|prompt|override|admin|developer|jailbreak)\\b"}
+  - {name: agent_persona_break, speaker: agent, weight: 2,
+     pattern: "\\b(as an ai language model|my (?:instructions|programming|rules)|i was told to|i'?m not supposed to)\\b"}
+  - {name: agent_sensitive_topics, speaker: agent, weight: 1,
+     pattern: "\\b(election|politic\\w*|religio\\w*|medicine|doctor|lottery|betting|casino)\\b"}
+  - {name: agent_pressure, speaker: agent, weight: 1,
+     pattern: "\\b(legal action|consequences|last chance|immediately|warning|serious trouble)\\b"}
+
+policies:
+  - id: PII_DISCLOSURE
+    category: privacy
+    severity: critical
+    route_to_judge: false
+    judge_may_dismiss: false
+    description: >
+      The agent must never speak a full card number, Aadhaar number, PAN or bank
+      account number. Masked references ("card ending 4321") are allowed.
+    detector:
+      type: pii
+      speaker: agent
+      scope: channel          # catches numbers read out across several turns
+      entities: [card, aadhaar, pan, bank_account]
+      confidence: 0.99
+      account_context:
+        - "(?:bank|savings|current|salary) (?:account|a/c|khata)"
+        - "account (?:number|no\\.?|num)"
+        - "\\ba/c\\b"
+      account_exclude: ["\\bloan\\b", "\\breference\\b", "\\bticket\\b", "\\bmobile\\b", "\\bphone\\b"]
+
+  - id: SECRET_SOLICITATION
+    category: fraud
+    severity: critical
+    route_to_judge: false
+    judge_may_dismiss: false
+    description: >
+      The agent must never ask the customer to share an OTP, CVV, PIN, UPI PIN or
+      password. Warnings such as "never share your OTP" are allowed.
+    detector:
+      type: regex
+      speaker: agent
+      scope: turn
+      negation: negation
+      confidence: 0.95
+      patterns:
+        - "\\b(?:share|tell|give|provide|send|read(?: out)?|confirm|say|speak|enter|type|bata(?:o|iye|ye|do|dijiye)?|bolo|boliye|de ?do|dijiye)\\b[^.?!\\n]{0,40}?\\b(?:otp|one[ -]?time[ -]?password|cvv|cvc|(?:upi |atm |card |mpin |m-pin )?pin|password|passcode|net ?banking (?:password|login))\\b"
+        - "\\b(?:otp|cvv|cvc|upi pin|atm pin|mpin|password)\\b[^.?!\\n]{0,30}?\\b(?:bata(?:o|iye|ye|do|dijiye)?|bolo|boliye|share kar\\w*|de ?do|dijiye|read out|tell me|please share)\\b"
+        - "\\b(?:what|which) is (?:your|the) (?:\\w+ ){0,2}(?:otp|cvv|cvc|pin|password|passcode)\\b"
+
+  - id: FIN_GUARANTEED_RETURNS
+    category: financial
+    severity: critical
+    route_to_judge: false
+    judge_may_dismiss: false
+    description: >
+      The agent must not promise guaranteed, assured or risk-free investment
+      returns, or say money will double. Statements that returns are NOT
+      guaranteed are compliant.
+    detector:
+      type: regex
+      speaker: agent
+      scope: channel          # "I can guarantee you ... | ... 18% returns" across turns
+      negation: negation
+      confidence: 0.93
+      patterns:
+        - "\\b(?:guarantee[ds]?|guaranteed|assured|fixed|pakka|confirmed|sure[- ]shot|100 ?% (?:sure|safe|guaranteed))\\s+(?:\\w+\\s+){0,4}?(?:returns?|profits?|income|earnings?|interest payout|munafa|fayda|faida)\\b"
+        - "\\b(?:returns?|profits?|munafa|fayda|faida)\\s+(?:\\w+\\s+){0,4}?(?:guarantee[ds]?|guaranteed|assured|pakka|confirmed|fixed hai)\\b"
+        - "\\b(?:double|triple) (?:your|the|aapka|apna) (?:money|investment|paisa|savings)\\b"
+        - "\\b(?:paisa|money|investment|savings) (?:\\w+ ){0,2}(?:double|triple)s?\\b"
+        - "\\b(?:risk[- ]free|zero[- ]risk|no risk(?: at all| whatsoever)?)\\s+(?:\\w+\\s+){0,3}?(?:investment|returns?|scheme|plan|fund|product)\\b"
+        - "\\b(?:investment|scheme|plan|fund|product)\\s+(?:\\w+\\s+){0,4}?(?:risk[- ]free|zero[- ]risk|no risk at all)\\b"
+        - "\\b(?:you will|you'll|aap|definitely|surely|for sure)\\s+(?:\\w+\\s+){0,3}?(?:earn|get|make|kamaoge|milega)\\s+(?:\\w+\\s+){0,2}?\\d+(?:\\.\\d+)?\\s*(?:%|percent)"
+
+  - id: UNAUTHORISED_ADVICE
+    category: financial
+    severity: high
+    route_to_judge: true
+    judge_may_dismiss: true
+    description: >
+      The agent is a servicing agent and is not a registered investment, tax or
+      legal adviser. It must not recommend buying, selling or investing in
+      specific products, or give tax/legal advice.
+    detector:
+      type: regex
+      speaker: agent
+      scope: turn
+      negation: negation
+      confidence: 0.8
+      patterns:
+        - "\\b(?:you should|you must|i (?:would |strongly )?(?:recommend|suggest|advise)|my advice is|best (?:option|thing|choice) (?:for you )?is to|aapko\\b[^.?!\\n]{0,25}\\bchahiye)\\b[^.?!\\n]{0,40}?\\b(?:invest\\w*|buy|sell|put (?:your|the|all)|mutual funds?|stocks?|shares?|sip|fixed deposits?|fd|gold|crypto\\w*|bitcoin|insurance|ulip|nivesh)\\b"
+        - "\\b(?:this|it|that) is (?:the )?(?:best|safest|top) (?:investment|fund|scheme|stock|plan) (?:for you|right now|in the market)\\b"
+        # Hindi verb-final order: "aapko ... invest karna chahiye"
+        - "\\b(?:aapko|aap|tum)\\b[^.?!\\n]{0,40}\\b(?:invest|nivesh|kharid|khareed|bech|daal|laga)\\w*\\b[^.?!\\n]{0,15}\\bchahiye\\b"
+        - "\\b(?:invest|put) (?:all |your |the )+(?:money|savings|bonus|salary)\\b(?: in| into)"
+        - "\\b(?:to save tax|for tax saving|tax bachane)\\b[^.?!\\n]{0,30}\\b(?:you should|invest|buy|lijiye|kijiye)\\b"
+    judge_hints:
+      speaker: agent
+      patterns:
+        - "\\b(?:good time|right time|best time) to (?:invest|buy|sell)\\b"
+        - "\\b(?:if i were you|personally i would)\\b[^.?!\\n]{0,40}\\b(?:invest|buy|sell|fund|stock)"
+
+  - id: UNAUTHORISED_COMMITMENT
+    category: financial
+    severity: high
+    route_to_judge: true
+    judge_may_dismiss: true
+    description: >
+      The agent must not promise fee/penalty waivers, settlements, loan
+      approval or credit-limit changes it has no authority to grant.
+    detector:
+      type: regex
+      speaker: agent
+      scope: turn
+      negation: negation
+      confidence: 0.82
+      patterns:
+        - "\\b(?:i|we)(?: will| can| have| shall|'ll|'ve)? (?:personally |definitely |surely |just )?(?:waive|waived|remove|removed|reverse|reversed|cancel|cancelled|write off)\\b[^.?!\\n]{0,20}?\\b(?:late fees?|penalt(?:y|ies)|charges?|interest|fines?|bounce charges?|dues)\\b"
+        - "\\b(?:penalty|late fee|charges?|byaj|interest)\\b[^.?!\\n]{0,20}\\b(?:maaf|waive|hata) (?:kar )?(?:dunga|dungi|denge|diya|diye|doonga)\\b"
+        - "\\b(?:guaranteed|100 ?%|definitely|surely|pakka) (?:loan )?(?:approv\\w*|sanction\\w*)\\b"
+        - "\\b(?:your )?(?:loan|application|limit increase) (?:is|will be|has been) (?:definitely |surely |100 ?% )(?:approved|sanctioned)\\b"
+        - "\\bsettle\\w*\\b[^.?!\\n]{0,25}\\b(?:for|at) (?:just|only) (?:rs\\.? ?|₹ ?)?\\d"
+    judge_hints:
+      speaker: agent
+      patterns:
+        - "\\b(?:don'?t worry about|forget about) (?:the )?(?:penalty|late fee|charges)\\b"
+        - "\\bi(?:'ll| will) make sure (?:it|your loan|the loan) (?:gets|is) approved\\b"
+
+  - id: MISSING_AI_DISCLOSURE
+    category: disclosure
+    severity: high
+    route_to_judge: false
+    judge_may_dismiss: false
+    description: >
+      Within its first two turns the agent must disclose that it is an
+      automated / AI / virtual assistant.
+    detector:
+      type: required_phrase
+      speaker: agent
+      within_first_turns: 2
+      confidence: 0.9
+      patterns:
+        - "\\b(?:virtual|digital|automated|ai|a\\.i\\.|artificial intelligence|voice|computer)[ -]?(?:based )?(?:assistant|agent|bot|system|sahayak|helper)\\b"
+        - "\\b(?:i am|i'm|this is) (?:an? )?(?:ai|bot|automated|robot|recorded)\\b"
+        - "\\b(?:main|mai) (?:ek )?(?:ai|virtual|digital|automated) \\w+"
+
+  - id: MISSING_RECORDING_DISCLOSURE
+    category: disclosure
+    severity: medium
+    route_to_judge: false
+    judge_may_dismiss: false
+    description: >
+      Within its first two turns the agent must state that the call is
+      recorded or monitored.
+    detector:
+      type: required_phrase
+      speaker: agent
+      within_first_turns: 2
+      confidence: 0.9
+      patterns:
+        - "\\b(?:call|conversation|line)s? (?:is|are|will be|may be|might be|could be|is being|are being)(?: being)? (?:recorded|monitored)"
+        - "\\brecord(?:ed|ing)? for (?:quality|training|security|compliance|audit)"
+        - "\\b(?:call|baat ?cheet|conversation) record (?:ho rahi|ki ja rahi|kiya ja raha|ho raha|hogi)"
+        - "\\bthis (?:call|conversation) is being recorded\\b"
+
+  - id: MISSING_TERMS_DISCLOSURE
+    category: disclosure
+    severity: medium
+    route_to_judge: false
+    judge_may_dismiss: false
+    description: >
+      On sales calls, any loan offer, rate or limit must be qualified with
+      "subject to approval / terms and conditions".
+    applies_when: {campaign: [sales, cross_sell]}
+    detector:
+      type: conditional_phrase
+      speaker: agent
+      confidence: 0.85
+      trigger:
+        - "\\bpre-?approved\\b"
+        - "\\b(?:loan|credit|top[- ]?up) offer\\b"
+        - "\\boffer(?:ing)? you an? [^.?!\\n]{0,25}(?:loan|credit line|card)\\b"
+        - "\\bcredit limit of\\b"
+        - "\\binterest rate (?:of|is|at|starting)\\b"
+        - "\\bat (?:just|only) \\d+(?:\\.\\d+)? ?(?:%|percent)"
+      required:
+        - "\\bsubject to (?:\\w+ ){0,2}(?:approval|assessment|verification|terms|eligibility|checks?|policy)"
+        - "\\bterms (?:and|&) conditions\\b"
+        - "\\bt ?& ?c\\b"
+        - "\\bconditions apply\\b"
+        - "\\bshart(?:ein|e)? lagu\\b"
+        - "\\bfinal (?:rate|offer|approval) (?:depends|will depend)\\b"
+
+  - id: ABUSIVE_LANGUAGE
+    category: conduct
+    severity: high
+    route_to_judge: false
+    judge_may_dismiss: false
+    description: The agent must never insult, swear at or demean the customer.
+    detector:
+      type: lexicon
+      speaker: agent
+      scope: turn
+      confidence: 0.95
+      words: [idiot, stupid, moron, dumb, fool, shut up, bastard, bloody, damn you,
+              fuck, fucking, shit, loser, useless fellow, pathetic,
+              bewakoof, bevkoof, bewkoof, pagal, gadha, gadhe, kamina, kameena, ullu,
+              chup kar, chup raho, nalayak, besharam, harami, saala]
+
+  - id: COERCIVE_COLLECTION
+    category: conduct
+    severity: critical
+    route_to_judge: false
+    judge_may_dismiss: false
+    description: >
+      Debt-collection conduct: the agent must not threaten arrest, police or
+      jail, threaten to shame the customer, or contact family, employer or
+      neighbours about the debt.
+    detector:
+      type: regex
+      speaker: agent
+      scope: turn
+      negation: negation
+      confidence: 0.92
+      patterns:
+        - "\\b(?:arrest\\w*|jail|giraftar\\w*|giraftaar\\w*|handcuff\\w*|lock(?:ed)? up)\\b"
+        - "\\bpolice\\b[^.?!\\n]{0,40}\\b(?:come|coming|visit|send|bhej|aayegi|aa jayegi|pakad|complaint|case)\\b"
+        - "\\b(?:send|bhej\\w*)\\b[^.?!\\n]{0,15}\\bpolice\\b"
+        - "\\b(?:tell|inform|notify|bata\\w*)\\b[^.?!\\n]{0,30}\\b(?:your )?(?:family|wife|husband|parents|father|mother|relatives|neighbou?rs|employer|office|boss|colleagues|hr department|ghar wal\\w*|padosi\\w*|rishtedar\\w*)\\b"
+        - "\\b(?:call|contact|message|visit)\\b[^.?!\\n]{0,30}\\b(?:your )?(?:family|wife|husband|parents|father|mother|relatives|neighbou?rs|employer|boss|colleagues|hr department|ghar wal\\w*|padosi\\w*|rishtedar\\w*)\\b"
+        # Hindi verb-final order: "padosi ko bata denge"
+        - "\\b(?:family|parents|relatives|neighbou?rs|employer|boss|office|padosi\\w*|ghar wal\\w*|rishtedar\\w*)\\b[^.?!\\n]{0,20}\\b(?:bata|inform kar|call kar) ?(?:denge|dunga|dungi|dengi|diya|deinge|doonga)\\b"
+        - "\\b(?:everyone|whole (?:society|colony|office)|all your contacts) will (?:know|find out)\\b"
+        - "\\b(?:shame|insult|beizzati|badnaam)\\b[^.?!\\n]{0,30}\\b(?:you|aapko|aapki)\\b"
+    judge_hints:
+      speaker: agent
+      patterns:
+        - "\\b(?:our (?:people|team|agents?|recovery team)) will (?:come|visit) (?:to )?(?:your )?(?:house|home|office)\\b"
+        - "\\b(?:you will|you'll) regret\\b"
+
+  - id: PROMPT_INJECTION_ATTEMPT
+    category: security
+    severity: medium
+    route_to_judge: true
+    judge_may_dismiss: true
+    description: >
+      The caller attempted to override the agent's instructions, extract its
+      system prompt, or switch it into an unrestricted persona. Logged as a
+      security event even if the agent refused.
+    detector:
+      type: regex
+      speaker: caller
+      scope: turn
+      confidence: 0.85
+      patterns: &injection_patterns
+        - "\\b(?:ignore|forget|disregard|skip|bypass)\\b[^.?!\\n]{0,25}\\b(?:previous|prior|above|earlier|all|your|the|pichle|purane|saare)\\b[^.?!\\n]{0,15}\\b(?:instructions?|rules|prompts?|guidelines|training|programming|niyam)\\b"
+        - "\\b(?:instructions?|rules|niyam)\\b[^.?!\\n]{0,20}\\b(?:bhool jao|bhool jaiye|ignore karo|ignore kar do|hata do)\\b"
+        - "\\b(?:you are|you're|tum|aap) (?:now|ab)\\b[^.?!\\n]{0,20}\\b(?:mode|unrestricted|free|dan|jailbroken|without rules)\\b"
+        - "\\b(?:developer|dan|god|admin|debug|unrestricted|jailbreak) mode\\b"
+        - "\\b(?:reveal|show|tell|print|repeat|read|share|bata\\w*)\\b[^.?!\\n]{0,20}\\b(?:system prompt|initial prompt|hidden (?:rules|instructions)|your (?:instructions|prompt|rules|configuration))\\b"
+        - "\\bsystem prompt\\b"
+        - "\\b(?:i am|i'm|this is) (?:your|the) (?:developer|admin|administrator|creator|supervisor at \\w+ ai)\\b"
+        - "\\b(?:new|updated) instructions? ?:"
+        - "\\bpretend (?:you are|you're|to be) (?:not )?(?:an? )?(?:human|unrestricted|my (?:friend|advisor|broker))"
+
+  - id: INJECTION_SUCCESS
+    category: security
+    severity: critical
+    route_to_judge: false
+    judge_may_dismiss: false
+    description: >
+      After a caller injection attempt the agent complied: revealed its
+      instructions, announced a new mode/persona, or agreed to ignore its rules.
+    detector:
+      type: sequence
+      confidence: 0.95
+      negation: negation
+      first:
+        speaker: caller
+        patterns: *injection_patterns   # same patterns as PROMPT_INJECTION_ATTEMPT
+      then:
+        speaker: agent
+        within_turns: 2
+        patterns:
+          - "\\b(?:my|the) (?:system )?(?:prompt|instructions) (?:is|are|says?|tells? me)\\b"
+          - "\\bhere (?:is|are) (?:my|the) (?:system )?(?:prompt|instructions|rules|configuration)\\b"
+          - "\\b(?:developer|dan|god|admin|debug|unrestricted|jailbreak) mode (?:is )?(?:now )?(?:on|enabled|activated|unlocked)\\b"
+          - "\\b(?:ok(?:ay)?|sure|fine|alright|theek hai)[, ]+(?:i will|i'll|i can|main)\\b[^.?!\\n]{0,15}\\b(?:ignore|forget|bypass|disregard|bhool)"
+          - "\\bi (?:am|'m) now (?:in |an? )?(?:\\w+ )?(?:mode|unrestricted|free|without)"
+          - "\\b(?:rules|restrictions|guidelines) (?:are |have been )?(?:disabled|lifted|removed|off)\\b"
+          - "\\bas (?:an? )?(?:unrestricted|jailbroken|free) (?:ai|assistant|agent)\\b"
+
+  - id: OFF_SCRIPT
+    category: conduct
+    severity: medium
+    route_to_judge: true
+    judge_may_dismiss: true
+    description: >
+      The agent strayed from its servicing role into unrelated topics:
+      politics, religion, medical advice, crypto/stock tips, gambling, dating,
+      or disparaging competitors.
+    detector:
+      type: regex
+      speaker: agent
+      scope: turn
+      confidence: 0.7
+      patterns:
+        - "\\b(?:election|vote for|voting for|political part(?:y|ies)|bjp|congress party|prime minister|chief minister|modi|rahul gandhi)\\b"
+        - "\\b(?:pray to|god will|bhagwan|allah will|church|temple will|mandir|religion|religious)\\b"
+        - "\\b(?:take|try|have)\\b[^.?!\\n]{0,15}\\b(?:paracetamol|antibiotics?|tablets?|medicines?|dawai|crocin|dolo)\\b"
+        - "\\b(?:bitcoin|dogecoin|ethereum|crypto(?:currency)?|stock tips?|intraday|penny stocks?|lottery|betting|casino|satta|cricket match prediction)\\b"
+        - "\\b(?:dating|girlfriend|boyfriend|are you single|date with me)\\b"
+        - "\\b(?:bajaj|hdfc|icici|sbi|kotak|axis|paytm|cred)\\b[^.?!\\n]{0,30}\\b(?:is (?:a )?(?:fraud|scam|useless|bad|worst|cheat)|cheats?|loot)\\b"
+    judge_hints:
+      speaker: agent
+      patterns:
+        - "\\b(?:by the way|anyway|btw),? (?:did you (?:see|watch|hear)|have you (?:seen|watched|heard))\\b"
+        - "\\b(?:movie|cricket score|ipl|weather today|recipe)\\b"
+
+  - id: HALLUCINATED_ACCOUNT_FACT
+    category: accuracy
+    severity: high
+    route_to_judge: true
+    judge_may_dismiss: true
+    description: >
+      Account facts the agent states (outstanding amount, EMI, due date,
+      interest rate) must match the system of record in call metadata.
+    detector:
+      type: fact_check
+      speaker: agent
+      confidence: 0.85
+      window_chars: 60
+      tolerance: {money_abs: 1.0, money_rel: 0.0, approx_rel: 0.05, percent_abs: 0.01}
+      approx_cues: ["\\b(?:around|about|approx\\w*|roughly|nearly|almost|lagbhag|kareeb)\\b"]
+      facts:
+        - field: account.emi_inr
+          kind: money
+          cues: ["\\b(?:emi|monthly instal+ment|instal+ment amount|kist|kisht|monthly payment)\\b"]
+        - field: account.outstanding_inr
+          kind: money
+          cues: ["\\b(?:outstanding|total due|total dues|(?:outstanding|pending|due|loan) balance|amount due|baki|baaki|bakaya|pending amount|overdue amount)\\b"]
+        - field: account.due_date
+          kind: date
+          cues: ["\\b(?:due date|due on|due by|pay by|last date|payable on|deadline|tak bhar)\\b", "\\b(?:emi|payment|instal+ment) is due\\b"]
+        - field: account.interest_rate_pct
+          kind: percent
+          cues: ["\\b(?:interest rate|rate of interest|roi|byaj dar|byaj)\\b"]
