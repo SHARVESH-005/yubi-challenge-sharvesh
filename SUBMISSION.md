@@ -3,7 +3,7 @@
 **Candidate Name:** S. Sharvesh\
 **Institution & Roll Identifier:** VIT Vellore | 23BCE2142\
 **GitHub Repository Link:** <https://github.com/SHARVESH-005/yubi-challenge-sharvesh>\
-**Target Commit Hash:** c7ba48bfb6365cd689ceff136c1d4e165288cf20
+**Target Commit Hash:** 63f617ff279800e78287be15800bc9c071d2b728
 
 ## 1. Problem definition
 Audit every autonomous voice-agent call (100k/day) for violations: PII leakage, OTP/PIN solicitation, promised returns, unauthorised advice or commitments, missing disclosures, abuse, coercive collection, prompt injection, off-script talk, and hallucinated account facts. Each call needs one explainable, reproducible verdict, and the auditor's bookkeeping must be provably correct.
