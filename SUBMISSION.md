@@ -1,11 +1,12 @@
 # Problem 4 – AI Voice Agent Safety & Invariant Verification
 
-**Candidate:** S. Sharvesh · VIT Vellore | 23BCE2142\
-**Repository:** <https://github.com/SHARVESH-005/yubi-challenge-sharvesh>\
-**Commit:** c7ba48bfb6365cd689ceff136c1d4e165288cf20
+**Candidate Name:** S. Sharvesh\
+**Institution & Roll Identifier:** VIT Vellore | 23BCE2142\
+**GitHub Repository Link:** <https://github.com/SHARVESH-005/yubi-challenge-sharvesh>\
+**Target Commit Hash:** c7ba48bfb6365cd689ceff136c1d4e165288cf20
 
 ## 1. Problem definition
-Audit every call made by autonomous voice agents (100k/day) for violations: PII leakage, OTP/PIN solicitation, promised returns, unauthorised advice or commitments, missing disclosures, abuse, coercive collection, prompt injection, off-script talk, and hallucinated account facts. Each call needs a single, explainable, reproducible verdict, and the auditor's bookkeeping must be provably correct.
+Audit every call made by autonomous voice agents (100k/day) for violations: PII leakage, OTP/PIN solicitation, promised returns, unauthorised advice or commitments, missing disclosures, abuse, coercive collection, prompt injection, off-script talk, and hallucinated account facts. Each call needs one explainable, reproducible verdict, and the auditor's bookkeeping must be provably correct.
 
 ## 2. Approach, use case and trade-offs
 A compliance team runs VoiceGuard over transcript JSONL and reviews flagged calls with evidence.
@@ -40,18 +41,18 @@ Each invariant has a property-based (Hypothesis) or adversarial test among the 1
 Edge cases tested: obfuscated PII, Hinglish, split turns, tag-closing injection, bad configs, oversize input.
 
 ## 6. Benchmarks
-Environment: 4-vCPU Xeon @ 2.3 GHz, Python 3.13, seeded generated calls (~9 turns).
+Environment: 4-vCPU 2.3 GHz Xeon, Python 3.13, seeded generated calls (~9 turns).
 
 - **Holdout**, frozen and hashed before any rule ran: micro **P 1.00 / R 0.57**, zero false positives. All 12 misses are documented paraphrase gaps.
 - **Rule layer:** ~1.1k calls/s per core, ~3k on 4 cores, p99 1.6 ms/call.
 - **100k/day at 5x peak:** 0.005 cores.
-- **Judge** (simulated 600 ms median, measured prompt tokens of ~1.1k): p95 1.3 s, 2 requests in flight at peak.
+- **Judge** (simulated 600 ms median, ~1.1k measured prompt tokens): p95 1.3 s, 2 requests in flight at peak.
 - **Cost on claude-haiku-5-5:** $3.26/day at a production-like 5% violation mix, $7.26 at a 35% stress mix, $28.53 if every call were judged.
 
 Generated-data scores are a consistency check only, not accuracy evidence.
 
 ## 7. 10x scale: bottlenecks and remediation
-At 1M calls/day rules still need under 0.1 core. Bottlenecks and remediation:
+At 1M calls/day rules still need under 0.1 core.
 
 - **Judge** (~114k calls/day, rate limits, ~$33–73/day on Haiku): Batch API (≈50% off), prompt-caching the policy prefix, adaptive concurrency on 429s.
 - **Recall:** mine shadow-sample disagreements into new YAML rules weekly; keep the holdout frozen.
@@ -64,4 +65,4 @@ Tool: Claude Code as pair-programmer for scaffolding, regexes, tests and docs; I
 - **Flawed logic: shortest-first PII windows.** The AI's PII detector tried digit windows shortest-first, so a 16-digit card's 12-digit prefix could pass the Aadhaar checksum (~10% chance). It was misreported as an Aadhaar and the real card suppressed. A dead `used_until` variable gave it away in review. The fix is longest-first windows; `test_card_beats_aadhaar_prefix` pins it.
 - **Non-determinism: `set()` iteration.** The generator iterated a `set()` of strings, whose order changes with `PYTHONHASHSEED`, silently breaking reproducibility. I confirmed it by hashing output under two seeds, fixed it with `sorted()`, and a subprocess test now guards it.
 
-The AI also proposed a judge routed only by lexical risk cues. Measuring reachability showed it covered 1 of 12 holdout misses, which led to the content-independent shadow sample.
+The AI also proposed a judge routed only by lexical risk cues. Measuring reachability showed it covered 1 of 12 holdout misses, hence the content-independent shadow sample.
