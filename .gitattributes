@@ -1,0 +1,3 @@
+# Check out LF on every OS (Windows included), so the frozen holdout hashes in
+# data/labelled/README.md and the policy digest match on every machine.
+* text=auto eol=lf

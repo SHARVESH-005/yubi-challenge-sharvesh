@@ -25,12 +25,31 @@ from .report import render
 from .summary import summarise
 
 ROOT = Path(__file__).resolve().parents[2]
+# Benchmark size for `all` (the `make run` / docker demo). 5,000 calls keep the whole demo
+# well inside the 3-minute budget; `bench --n 100000` gives the headline numbers.
+DEFAULT_ALL_BENCH_N = 5_000
 DEFAULTS = {"policies": ROOT / "policies" / "default.yaml", "config": ROOT / "config" / "pipeline.yaml",
             "pricing": ROOT / "config" / "pricing.yaml", "labelled": ROOT / "data" / "labelled"}
 
 
 def _log(msg: str) -> None:
     print(msg, file=sys.stderr, flush=True)
+
+
+def _write_text(path: Path, text: str) -> None:
+    """UTF-8 with LF line endings on every OS, so outputs are byte-identical across platforms."""
+    path.write_text(text, encoding="utf-8", newline="\n")
+
+
+def _positive_int(text: str) -> int:
+    """argparse type: a base-10 integer >= 1 (also applied to string defaults from env vars)."""
+    try:
+        value = int(str(text).strip())
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"expected a positive integer, got {text!r}") from None
+    if value < 1:
+        raise argparse.ArgumentTypeError(f"expected a positive integer, got {value}")
+    return value
 
 
 def _read_lines(path: Path) -> list[str]:
@@ -45,8 +64,8 @@ def _policy_meta(auditor: Auditor) -> dict[str, dict[str, str]]:
 def cmd_generate(a: argparse.Namespace) -> None:
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    with open(out / "calls.jsonl", "w", encoding="utf-8") as fc, \
-            open(out / "labels.jsonl", "w", encoding="utf-8") as fl:
+    with open(out / "calls.jsonl", "w", encoding="utf-8", newline="\n") as fc, \
+            open(out / "labels.jsonl", "w", encoding="utf-8", newline="\n") as fl:
         for call, label in generate(a.n, seed=a.seed):
             fc.write(json.dumps(call, ensure_ascii=False) + "\n")
             fl.write(json.dumps(label, ensure_ascii=False) + "\n")
@@ -70,7 +89,7 @@ def audit_file(input_path: Path, out: Path, policies: Path, cfg: dict[str, Any],
            "judge_tokens": {"input": s.input_tokens, "output": s.output_tokens},
            "shadow_sample": {"sampled": s.shadow_sampled, "rule_clean": s.shadow_clean,
                              "judge_found_violation": s.shadow_judge_found}}
-    (out / "summary.json").write_text(json.dumps({"run": run, "reconciliation": rec, **summary}, indent=2))
+    _write_text(out / "summary.json", json.dumps({"run": run, "reconciliation": rec, **summary}, indent=2))
     calls_by_id = {}
     for line in lines:
         try:
@@ -79,8 +98,7 @@ def audit_file(input_path: Path, out: Path, policies: Path, cfg: dict[str, Any],
                 calls_by_id.setdefault(obj["call_id"], obj)
         except json.JSONDecodeError:
             pass
-    (out / "report.html").write_text(render(summary, rec, run, verdicts, calls_by_id, evals, bench),
-                                     encoding="utf-8")
+    _write_text(out / "report.html", render(summary, rec, run, verdicts, calls_by_id, evals, bench))
     _log(f"audited {rec['records_in']} records in {s.wall_s:.2f}s -> {out}/verdicts.jsonl, summary.json, "
          f"report.html | {rec['by_status']} | ledger reconciled")
     return {"run": run, "reconciliation": rec, "summary": summary}
@@ -113,7 +131,7 @@ def cmd_bench(a: argparse.Namespace) -> None:
     cfg = load_config(a.config)
     res = run_bench(str(a.policies), cfg, str(a.pricing), n=a.n, judge_sample=a.judge_sample)
     Path(a.out).mkdir(parents=True, exist_ok=True)
-    (Path(a.out) / "benchmark.json").write_text(json.dumps(res, indent=2))
+    _write_text(Path(a.out) / "benchmark.json", json.dumps(res, indent=2))
     print(json.dumps(res, indent=2))
 
 
@@ -139,11 +157,11 @@ def cmd_all(a: argparse.Namespace) -> None:
         evals[f"{split} - rules + judge ({jname})"] = eval_split(c, lab, pol, cfg, judge)
     evals["generated sample - rules + judge"] = eval_split(
         sample_dir / "calls.jsonl", sample_dir / "labels.jsonl", pol, cfg, judge, workers=None)
-    (out / "eval.json").write_text(json.dumps(evals, indent=2))
+    _write_text(out / "eval.json", json.dumps(evals, indent=2))
 
     _log(f"benchmarking on {a.bench_n:,} generated calls ...")
     bench = run_bench(str(pol), cfg, str(a.pricing), n=a.bench_n, judge_sample=a.judge_sample)
-    (out / "benchmark.json").write_text(json.dumps(bench, indent=2))
+    _write_text(out / "benchmark.json", json.dumps(bench, indent=2))
 
     _log("auditing sample ...")
     res = audit_file(sample_dir / "calls.jsonl", out, pol, cfg, judge, None, evals, bench)
@@ -166,7 +184,7 @@ def cmd_all(a: argparse.Namespace) -> None:
     print(f"total time            : {time.perf_counter() - t0:.1f}s")
 
 
-def main(argv: list[str] | None = None) -> None:
+def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="voiceguard", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--policies", default=str(DEFAULTS["policies"]))
@@ -188,20 +206,26 @@ def main(argv: list[str] | None = None) -> None:
     ev.add_argument("--labels", help="labels.jsonl when --split is a path")
 
     b = sub.add_parser("bench")
-    b.add_argument("--n", type=int, default=100_000)
-    b.add_argument("--judge-sample", type=int, default=400)
+    b.add_argument("--n", type=_positive_int, default=100_000)
+    b.add_argument("--judge-sample", type=_positive_int, default=400)
     b.add_argument("--pricing", default=str(DEFAULTS["pricing"]))
     b.add_argument("--out", default="out")
 
     al = sub.add_parser("all")
-    al.add_argument("--n", type=int, default=2000, help="sample calls to generate and audit")
+    al.add_argument("--n", type=_positive_int, default=2000, help="sample calls to generate and audit")
     al.add_argument("--seed", type=int, default=7)
-    al.add_argument("--bench-n", type=int, default=int(os.environ.get("BENCH_N", 20_000)))
-    al.add_argument("--judge-sample", type=int, default=300)
+    # A string default goes through `type`, so a bad BENCH_N fails with a usage error, not a traceback.
+    al.add_argument("--bench-n", type=_positive_int,
+                    default=os.environ.get("BENCH_N", "").strip() or str(DEFAULT_ALL_BENCH_N),
+                    help=f"benchmark calls (env BENCH_N; default {DEFAULT_ALL_BENCH_N:,})")
+    al.add_argument("--judge-sample", type=_positive_int, default=300)
     al.add_argument("--pricing", default=str(DEFAULTS["pricing"]))
     al.add_argument("--out", default="out")
+    return ap
 
-    a = ap.parse_args(argv)
+
+def main(argv: list[str] | None = None) -> None:
+    a = build_parser().parse_args(argv)
     {"generate": cmd_generate, "audit": cmd_audit, "eval": cmd_eval, "bench": cmd_bench,
      "all": cmd_all}[a.cmd](a)
 

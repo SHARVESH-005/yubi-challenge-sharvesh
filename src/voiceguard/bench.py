@@ -11,8 +11,8 @@ import json
 import math
 import os
 import platform
-import resource
 import statistics
+import sys
 import time
 from pathlib import Path
 from typing import Any
@@ -24,6 +24,61 @@ from .judges import MockJudge
 from .pipeline import Auditor
 
 DAY_S = 86_400
+_MIB = 1024 * 1024
+
+
+def _peak_rss_mb() -> float | None:
+    """Peak resident set size of this process in MiB, or None if the OS cannot report it.
+
+    POSIX uses ``getrusage``; ``ru_maxrss`` is KiB on Linux and the BSDs but bytes on
+    macOS. Windows has no ``resource`` module, so it asks the OS for the peak working set.
+    """
+    try:
+        import resource
+    except ImportError:
+        return _peak_rss_mb_windows()
+    try:
+        peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    except (OSError, ValueError):
+        return None
+    if peak <= 0:
+        return None
+    return round(peak / (_MIB if sys.platform == "darwin" else 1024), 1)
+
+
+def _peak_rss_mb_windows() -> float | None:
+    """Peak working set via ``GetProcessMemoryInfo``; None off Windows or on any OS error."""
+    if sys.platform != "win32":
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class ProcessMemoryCounters(ctypes.Structure):
+            _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD),
+                        ("PeakWorkingSetSize", ctypes.c_size_t), ("WorkingSetSize", ctypes.c_size_t),
+                        ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+                        ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                        ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                        ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                        ("PagefileUsage", ctypes.c_size_t), ("PeakPagefileUsage", ctypes.c_size_t)]
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        psapi = ctypes.WinDLL("psapi", use_last_error=True)
+        kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+        kernel32.GetCurrentProcess.argtypes = []
+        psapi.GetProcessMemoryInfo.restype = wintypes.BOOL
+        psapi.GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.POINTER(ProcessMemoryCounters),
+                                               wintypes.DWORD]
+        counters = ProcessMemoryCounters()
+        counters.cb = ctypes.sizeof(ProcessMemoryCounters)
+        if not psapi.GetProcessMemoryInfo(kernel32.GetCurrentProcess(), ctypes.byref(counters), counters.cb):
+            return None
+    except (AttributeError, OSError):
+        return None
+    if counters.PeakWorkingSetSize <= 0:
+        return None
+    return round(counters.PeakWorkingSetSize / _MIB, 1)
 
 
 def pct(values: list[float], q: float) -> float:
@@ -55,6 +110,10 @@ def run_bench(policy_path: str, cfg: dict[str, Any], pricing_path: str, n: int =
               seed: int = 2026, judge_sample: int = 400, judge_latency_ms: float = 600.0,
               daily_calls: int = 100_000, peak_factor: float = 5.0,
               prod_violation_rate: float = 0.05) -> dict[str, Any]:
+    if isinstance(n, bool) or not isinstance(n, int) or n < 1:
+        raise ValueError(f"n must be a positive integer, got {n!r}")
+    if isinstance(judge_sample, bool) or not isinstance(judge_sample, int) or judge_sample < 1:
+        raise ValueError(f"judge_sample must be a positive integer, got {judge_sample!r}")
     t0 = time.perf_counter()
     lines = [json.dumps(c, ensure_ascii=False) for c, _ in generate(n, seed=seed)]
     gen_s = time.perf_counter() - t0
@@ -140,7 +199,7 @@ def run_bench(policy_path: str, cfg: dict[str, Any], pricing_path: str, n: int =
     return {
         "environment": {"cpu": _cpu_model(), "logical_cpus": cpus, "python": platform.python_version(),
                         "platform": platform.platform(),
-                        "peak_rss_mb": round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1)},
+                        "peak_rss_mb": _peak_rss_mb()},
         "data": {"generated_calls": n, "seed": seed, "generation_s": round(gen_s, 2),
                  "avg_turns": round(statistics.fmean(len(json.loads(x)["turns"]) for x in lines[:2000]), 1)},
         "routing": {"routed_fraction": round(routed_fraction, 4),

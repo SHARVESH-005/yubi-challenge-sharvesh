@@ -289,6 +289,7 @@ class Auditor:
 
 def write_jsonl(verdicts: Iterable[dict[str, Any]], path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w", encoding="utf-8") as fh:
+    # newline="\n": byte-identical output on every OS (text mode would write CRLF on Windows).
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
         for v in verdicts:
             fh.write(json.dumps(v, ensure_ascii=False, separators=(",", ":")) + "\n")

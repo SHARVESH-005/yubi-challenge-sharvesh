@@ -8,11 +8,21 @@ bookkeeping.
 ```bash
 make run          # local: venv + pinned deps -> generate, evaluate, benchmark, audit, report (~1 min)
 make docker-run   # same inside a container; outputs land in ./out
-make test         # 122 unit, property-based invariant and adversarial tests
+make test         # 148 unit, property-based invariant and adversarial tests
 ```
 
 No API key is needed. The default judge is an offline, deterministic mock. Open
 `out/report.html` after a run.
+
+**Windows without `make`.** Run the same steps in PowerShell with Python 3.13, or use Docker:
+
+```powershell
+py -3.13 -m venv .venv
+.venv\Scripts\python -m pip install -r requirements-dev.txt
+$env:PYTHONPATH = "src"
+.venv\Scripts\python -m voiceguard all --out out     # tests: .venv\Scripts\python -m pytest
+# or: docker build -t voiceguard . ; docker run --rm -v "${PWD}/out:/app/out" voiceguard
+```
 
 ## Architecture
 
@@ -98,7 +108,7 @@ masked and keeps only its last 4 characters. A judged call also carries
 
 | Command | Does |
 |---|---|
-| `python -m voiceguard all` | The one-command demo (`make run`, docker `CMD`) |
+| `python -m voiceguard all` | The one-command demo (`make run`, docker `CMD`); its benchmark uses 5,000 calls (`--bench-n` or env `BENCH_N` to change) |
 | `python -m voiceguard audit --input calls.jsonl --out out` | Audit any JSONL file; writes `verdicts.jsonl`, `summary.json` and `report.html` |
 | `python -m voiceguard eval --split holdout` | Precision/recall per policy, rules-only and rules+judge (`dev`, `holdout` or a path plus `--labels`) |
 | `python -m voiceguard bench --n 100000` | Throughput, latency percentiles, routing fraction, cost and capacity at 1x/10x |
